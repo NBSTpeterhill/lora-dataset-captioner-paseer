@@ -4,6 +4,8 @@
 
 <img src="images/icon.png" alt="LoRA Dataset Captioner - PAseer icon" width="128">
 
+**启动双击在taggui文件夹的run_gui.py**
+
 An open-source desktop image annotation workspace for LoRA training datasets.
 It combines JoyCaption anime/booru tags with Qwen3-VL Chinese natural-language
 captions while retaining manual review and sidecar `.txt` editing.

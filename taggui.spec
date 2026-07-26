@@ -1,9 +1,59 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 datas = [('clip-vit-base-patch32', 'clip-vit-base-patch32'),
-         ('images/icon.ico', 'images')]
+         ('images', 'images'),
+         ('styles', 'styles'),
+         ('HELP.md', '.'),
+         ('README.md', '.'),
+         ('NOTICE.md', '.'),
+         ('LICENSE', '.')]
 hiddenimports = [
-    'timm.models.layers',
+    'transformers.models.qwen3_vl',
+]
+
+# These are optional training/export backends discovered by Transformers and
+# PyTorch. This application only performs local inference, so collecting them
+# makes the Windows build extremely slow and can crash isolated imports.
+excludes = [
+    'deepspeed',
+    'triton',
+    'onnx',
+    'onnxruntime',
+    'tensorflow',
+    'tensorflow_probability',
+    'tensorboard',
+    'jax',
+    'jaxlib',
+    'flax',
+    'keras',
+    'pygame',
+    'flash_attn',
+    'xformers',
+    'cv2',
+    'av',
+    'imageio',
+    'imageio_ffmpeg',
+    'cupy',
+    'cupyx',
+    'kornia',
+    'numba',
+    'llvmlite',
+    'pyarrow',
+    'pandas',
+    'scipy',
+    'sklearn',
+    'matplotlib',
+    'diffusers',
+    'peft',
+    'auto_gptq',
+    'pytorch_lightning',
+    'lightning',
+    'lightning_fabric',
+    'torchmetrics',
+    'torchaudio',
+    'wandb',
+    'gradio',
+    'datasets',
 ]
 
 block_cipher = None
@@ -18,7 +68,10 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=excludes,
+    # Transformers 4.57 scans model source files through module.__file__.
+    # Loading it from PYZ makes that path end in a non-existent .pyc file.
+    module_collection_mode={'transformers': 'py'},
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,
@@ -31,7 +84,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='taggui',
+    name='LoRA-Dataset-Captioner-PAseer',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -53,5 +106,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='taggui',
+    name='LoRA-Dataset-Captioner-PAseer',
 )

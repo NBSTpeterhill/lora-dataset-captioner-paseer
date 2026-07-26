@@ -9,12 +9,13 @@ from transformers import PreTrainedTokenizerBase
 from models.proxy_image_list_model import ProxyImageListModel
 from models.tag_counter_model import TagCounterModel
 from utils.image import Image
+from utils.i18n import tr
 from utils.settings import DEFAULT_SETTINGS, get_settings
 from utils.text_edit_item_delegate import TextEditItemDelegate
 from utils.utils import get_confirmation_dialog_reply
 from widgets.image_list import ImageList
 
-MAX_TOKEN_COUNT = 75
+MAX_TOKEN_COUNT = 1024
 
 
 class TagInputBox(QLineEdit):
@@ -28,7 +29,7 @@ class TagInputBox(QLineEdit):
         self.image_list = image_list
         self.tag_separator = tag_separator
 
-        self.setPlaceholderText('Add Tag')
+        self.setPlaceholderText(tr('Enter tags manually, press Enter to add'))
         self.setStyleSheet('padding: 8px;')
         settings = get_settings()
         autocomplete_tags = settings.value(
@@ -147,7 +148,7 @@ class ImageTagsEditor(QDockWidget):
 
         # Each `QDockWidget` needs a unique object name for saving its state.
         self.setObjectName('image_tags_editor')
-        self.setWindowTitle('Image Tags')
+        self.setWindowTitle(tr('Current image tags / manual input'))
         self.setAllowedAreas(Qt.DockWidgetArea.LeftDockWidgetArea
                              | Qt.DockWidgetArea.RightDockWidgetArea)
         self.tag_input_box = TagInputBox(self.image_tag_list_model,
@@ -186,8 +187,9 @@ class ImageTagsEditor(QDockWidget):
             self.token_count_label.setStyleSheet('color: red;')
         else:
             self.token_count_label.setStyleSheet('')
-        self.token_count_label.setText(f'{caption_token_count} / '
-                                       f'{MAX_TOKEN_COUNT} Tokens')
+        self.token_count_label.setText(
+            f'{caption_token_count} / {MAX_TOKEN_COUNT} '
+            + tr('Tokens · double-click to edit, drag to reorder'))
 
     @Slot()
     def select_first_tag(self):

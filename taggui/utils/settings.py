@@ -1,20 +1,28 @@
 from PySide6.QtCore import QSettings
 
+from utils.model_storage import get_default_models_directory
+
 # Defaults for settings that are accessed from multiple places.
 DEFAULT_SETTINGS = {
     'font_size': 16,
     # Common image formats that are supported in PySide6.
     'image_list_file_formats': 'bmp, gif, jpg, jpeg, png, tif, tiff, webp',
-    'image_list_image_width': 200,
+    'image_list_image_width': 170,
     'tag_separator': ',',
     'insert_space_after_tag_separator': True,
     'autocomplete_tags': True,
-    'models_directory_path': ''
+    'models_directory_path': str(get_default_models_directory()),
+    'language': 'zh_CN',
+    'theme': 'dark',
 }
 
 
 def get_settings() -> QSettings:
     settings = QSettings('taggui', 'taggui')
+    # Migrate existing TagGUI users away from the default C-drive HF cache.
+    if not settings.value('models_directory_path', '', type=str).strip():
+        settings.setValue('models_directory_path',
+                          DEFAULT_SETTINGS['models_directory_path'])
     return settings
 
 

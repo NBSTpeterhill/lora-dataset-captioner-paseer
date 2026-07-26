@@ -1,0 +1,21 @@
+QWidget { font-family: "Times New Roman", "STKaiti", "华文楷体", "Microsoft YaHei UI", "Segoe UI"; color: #f3f4f6; background: #111827; selection-background-color: #0072b2; selection-color: white; }
+QMainWindow, #workspaceRoot { background: #0b1020; }
+QMenuBar, QMenu, #brandBar, #captionHero, #captionSettings { background: #182235; border: 1px solid #66758c; }
+QMenuBar::item:selected, QMenu::item:selected { background: #005b8f; }
+#brandBar, #captionHero, #captionSettings { border-radius: 10px; }
+#wordmark, #captionHeroTitle { color: #f5c242; background: transparent; }
+#brandSubtitle, #captionHeroSubtitle, #localStatus { color: #56b4e9; background: transparent; }
+QDockWidget { border: 1px solid #66758c; } QDockWidget::title { background: #202c43; color: #f5c242; padding: 8px 12px; }
+#imageStage, #emptyState, ImageViewer, ImageLabel { background: #080d17; border: 1px solid #53627a; border-radius: 8px; }
+QLineEdit, QPlainTextEdit, QListView, QComboBox, QSpinBox, QDoubleSpinBox { background: #131d30; border: 1px solid #718096; border-radius: 7px; padding: 7px; }
+QLineEdit:focus, QPlainTextEdit:focus, QListView:focus, QComboBox:focus { border: 2px solid #f5c242; }
+QListView::item:hover { background: #283650; } QListView::item:selected { background: #005f94; border: 2px solid #f5c242; }
+QPushButton, QToolButton { background: #26354d; border: 1px solid #8492a6; border-radius: 8px; padding: 8px 14px; }
+QPushButton:hover, QToolButton:hover { background: #005f94; border-color: #f5c242; }
+QPushButton:disabled { color: #7d8796; background: #1b2434; }
+#primaryButton, #captionStartButton { background: #0072b2; color: white; border: 2px solid #f5c242; font-weight: 700; }
+#primaryButton:hover, #captionStartButton:hover { background: #8354a6; }
+#captionPanel, #creditsPanel { background: #111827; }
+QProgressBar { border: 1px solid #f5c242; border-radius: 6px; background: #131d30; text-align: center; }
+QProgressBar::chunk { background: #0072b2; border-radius: 5px; }
+QToolTip { background: #202c43; color: white; border: 1px solid #f5c242; }

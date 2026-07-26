@@ -1,7 +1,9 @@
-import gc
+import json
 import re
 from contextlib import nullcontext
 from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
@@ -11,9 +13,59 @@ from transformers import (AutoModelForVision2Seq, AutoProcessor,
                           BatchFeature, BitsAndBytesConfig)
 from transformers.utils.import_utils import is_torch_bf16_gpu_available
 
-import auto_captioning.captioning_thread as captioning_thread
 from utils.enums import CaptionDevice
+from utils.gpu import clear_cuda_memory
 from utils.image import Image
+
+if TYPE_CHECKING:
+    import auto_captioning.captioning_thread as captioning_thread
+
+
+def is_model_directory_complete(model_path: Path) -> bool:
+    """Check weight shards instead of trusting an early config download."""
+    model_path = model_path.resolve()
+    if not (model_path / 'config.json').is_file():
+        return False
+    if any(model_path.rglob('*.incomplete')):
+        return False
+    tokenizer_files = ('tokenizer.json', 'tokenizer.model', 'spiece.model',
+                       'vocab.json')
+    if not (model_path / 'tokenizer_config.json').is_file():
+        return False
+    if not any((model_path / filename).is_file()
+               for filename in tokenizer_files):
+        return False
+    if not any((model_path / filename).is_file() for filename in (
+            'processor_config.json', 'preprocessor_config.json')):
+        return False
+
+    index_paths = [
+        model_path / 'model.safetensors.index.json',
+        model_path / 'pytorch_model.bin.index.json',
+    ]
+    existing_index_paths = [path for path in index_paths if path.is_file()]
+    if existing_index_paths:
+        try:
+            for index_path in existing_index_paths:
+                weight_map = json.loads(index_path.read_text(
+                    encoding='utf-8'))['weight_map']
+                weight_files = set(weight_map.values())
+                if not weight_files:
+                    return False
+                if not all((model_path / filename).is_file()
+                           and (model_path / filename).stat().st_size > 0
+                           for filename in weight_files):
+                    return False
+        except (KeyError, OSError, TypeError, ValueError):
+            return False
+        return True
+
+    single_weight_files = (
+        model_path / 'model.safetensors',
+        model_path / 'pytorch_model.bin',
+    )
+    return any(path.is_file() and path.stat().st_size > 0
+               for path in single_weight_files)
 
 
 def replace_template_variable(match: re.Match, image: Image) -> str:
@@ -132,14 +184,23 @@ class AutoCaptioningModel:
     def load_processor_and_model(self):
         models_directory_path = self.thread.models_directory_path
         if models_directory_path:
-            config_path = models_directory_path / self.model_id / 'config.json'
-            tags_path = (models_directory_path / self.model_id
-                         / 'selected_tags.csv')
-            if config_path.is_file() or tags_path.is_file():
-                self.model_id = str(models_directory_path / self.model_id)
+            from huggingface_hub import snapshot_download
+            from auto_captioning.models_list import get_model_directory_name
+
+            remote_model_id = self.model_id
+            local_model_path = (models_directory_path
+                                / get_model_directory_name(remote_model_id))
+            if not is_model_directory_complete(local_model_path):
+                local_model_path.mkdir(parents=True, exist_ok=True)
+                print(f'Checking and resuming {remote_model_id} in '
+                      f'{local_model_path}...')
+                snapshot_download(repo_id=remote_model_id,
+                                  local_dir=local_model_path)
+            self.model_id = str(local_model_path)
         # If the processor and model were previously loaded, use them.
         processor = self.thread_parent.processor
         model = self.thread_parent.model
+        loaded_model_id = self.model_id
         # Only GPUs support 4-bit quantization.
         self.load_in_4_bit = self.load_in_4_bit and self.device.type == 'cuda'
         if (model and self.thread_parent.model_id == self.model_id
@@ -154,18 +215,21 @@ class AutoCaptioningModel:
         if model:
             # Garbage collect the previous processor and model to free up
             # memory.
-            self.thread_parent.processor = None
-            self.thread_parent.model = None
+            if hasattr(self.thread_parent, 'release_loaded_model'):
+                self.thread_parent.release_loaded_model()
+            else:
+                self.thread_parent.processor = None
+                self.thread_parent.model = None
             del processor
             del model
-            gc.collect()
+            clear_cuda_memory()
         self.thread.clear_console_text_edit_requested.emit()
         print(f'Loading {self.model_id}...')
         self.processor = self.get_processor()
         self.thread_parent.processor = self.processor
         self.model = self.get_model()
         self.thread_parent.model = self.model
-        self.thread_parent.model_id = self.model_id
+        self.thread_parent.model_id = loaded_model_id
         self.thread_parent.model_device_type = self.device.type
         self.thread_parent.is_model_loaded_in_4_bit = self.load_in_4_bit
 

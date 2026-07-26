@@ -1,251 +1,117 @@
-# TagGUI
+# LoRA Dataset Captioner - PAseer
 
-<img src='images/icon.png' alt='TagGUI icon' width='128'>
+**PAseer Version Beta 0.2**
 
-Cross-platform desktop application for quickly adding and editing image tags
-and captions, aimed towards creators of image datasets for generative AI
-models.
+<img src="images/icon.png" alt="LoRA Dataset Captioner - PAseer icon" width="128">
 
-<img src='images/screenshot-v1.25.0.png' alt='TagGUI screenshot' width='100%'>
+An open-source desktop image annotation workspace for LoRA training datasets.
+It combines JoyCaption anime/booru tags with Qwen3-VL Chinese natural-language
+captions while retaining manual review and sidecar `.txt` editing.
 
-## Features
+面向 LoRA 训练数据集的开源桌面图片打标工具。项目将 JoyCaption 的动漫、
+booru 英文 tags 与 Qwen3-VL 中文自然语言描述结合，并保留人工审查和同名
+`.txt` 标注编辑功能。
 
-- Keyboard-friendly interface for fast tagging
-- Tag autocomplete based on your own most-used tags
-- Integrated token counter (for Stable Diffusion)
-- Automatic caption and tag generation
-- Batch tag operations for renaming, deleting, and sorting tags
-- Advanced image list filtering
+This repository publishes source code only. It does not contain executable
+builds, model weights, user datasets, or proprietary font files.
 
-## Installation
+本仓库仅发布源代码，不包含 EXE、模型权重、用户数据集或商业字体文件。
 
-The easiest way to use the application is to download the latest release from
-the [releases page](https://www.github.com/jhc13/taggui/releases).
-Choose the appropriate file for your operating system, extract it wherever you
-want, and run the executable file inside.
-You may have to install [7-Zip](https://www.7-zip.org/download.html) to
-extract the files if you don't have it on your system.
+## Features / 主要功能
 
-- macOS users: There is no macOS release because it requires a device running
-  the OS, and I do not have one. You can still install and run the program
-  manually (see below).
-- Linux users: You may need to install `libxcb-cursor0`.
-  (See [this Stack Overflow answer](https://stackoverflow.com/a/75941575).)
+- Run JoyCaption and Qwen3-VL in one batch workflow.
+- JoyCaption Beta One and Alpha Two presets.
+- Qwen3-VL 2B, 4B, and 8B presets with GPU-memory-aware recommendations.
+- Chinese natural-language descriptions plus English booru-style tags.
+- Optional trigger words, annotation types, and five-image dataset review.
+- Sequential model loading and manual model release for lower-VRAM GPUs.
+- Folder-based image review, sidecar editing, progress display, and four themes.
+- English, Simplified Chinese, Traditional Chinese, French, Dutch, German,
+  Spanish, and Persian interface text.
 
-Alternatively, you can install manually by cloning this repository and
-installing the dependencies in `requirements.txt`.
-Run `taggui/run_gui.py` to start the program.
-Python 3.12 is recommended, but Python 3.11 should also work.
+- 一次操作同时执行 JoyCaption 与 Qwen3-VL 双模型打标。
+- 支持 JoyCaption Beta One、Alpha Two。
+- 支持 Qwen3-VL 2B、4B、8B，并根据显存给出保守建议。
+- 同时生成中文自然语言描述与英文 booru tags。
+- 支持可选触发词、标注类型和随机五图数据集共性审查。
+- 顺序加载模型并提供手动释放功能，兼顾较低显存显卡。
+- 支持文件夹审图、同名标注编辑、任务进度和四套主题。
+- 提供英语、简体中文、繁体中文、法语、荷兰语、德语、西班牙语和波斯语界面。
 
-## Usage
+## Models / 模型
 
-Load the directory containing your images by clicking the `Load Directory`
-button in the center of the window (or `File` -> `Load Directory`).
-Tags are loaded from `.txt` files in the directory with the same names as the
-images.
-Any changes you make to the tags are also automatically saved to these `.txt`
-files.
+Model weights are not part of this repository. On first launch, select a model
+storage folder on a disk with sufficient free space. Existing complete models
+in that folder are detected automatically. New downloads and the Hugging Face
+cache remain inside the selected folder.
 
-## Automatic Captioning
+模型权重不属于本仓库。首次启动时，请在空间充足的磁盘上选择模型存放目录；
+目录中已有的完整模型会被自动识别。后续下载和 Hugging Face 缓存均保留在该目录。
 
-<img src='images/auto-captioner-v1.18.0.png' alt='Auto-captioner screenshot' width='100%'>
+Supported presets / 支持的预设：
 
-In addition to manual tagging, you can automatically generate captions or tags
-for your images inside TagGUI.
-GPU generation requires a compatible NVIDIA GPU, and CPU generation is also
-supported.
+- `fancyfeast/llama-joycaption-beta-one-hf-llava`
+- `fancyfeast/llama-joycaption-alpha-two-hf-llava`
+- `Qwen/Qwen3-VL-2B-Instruct`
+- `Qwen/Qwen3-VL-4B-Instruct`
+- `Qwen/Qwen3-VL-8B-Instruct`
 
-To use the feature, select the images you want to caption in the image list,
-then select the captioning model you want to use in the Auto-Captioner pane.
-If you have a local directory containing previously downloaded models, you can
-set it in `File` -> `Settings` to include the models in the model list.
-Click the `Start Auto-Captioning` button to start captioning.
-You can select multiple images to batch generate captions for all of them.
-It can take up to several minutes to download and load a model when you first
-use it, but subsequent generations will be much faster.
+The default Hugging Face endpoint is `https://hf-mirror.com`. Set
+`HF_ENDPOINT` before launch to use another endpoint.
 
-### Captioning parameters
+默认使用 `https://hf-mirror.com`。如需使用其他端点，请在启动前设置
+`HF_ENDPOINT`。
 
-`Prompt`: Instructions given to the captioning model.
-Prompt formats are handled automatically based on the selected model.
-You can use the following template variables to dynamically insert information
-about each image into the prompt:
+## Development / 开发运行
 
-- `{tags}`: The tags of the image, separated by commas.
-- `{name}`: The file name of the image without the extension.
-- `{directory}` or `{folder}`: The name of the directory containing the image.
+Requirements / 环境要求：
 
-An example prompt using a template variable could be
-`Describe the image using the following tags as context: {tags}`.
-With this prompt, `{tags}` would be replaced with the existing tags of each
-image before the prompt is sent to the model.
+- Windows 10/11
+- Python 3.11 or 3.12
+- An NVIDIA CUDA GPU is strongly recommended
+- 8 GB VRAM: use Qwen3-VL-2B with 4-bit quantization
 
-`Start caption with`: Generated captions will start with this text.
+Create a virtual environment and install dependencies. A mainland China PyPI
+mirror is used below for faster package resolution.
 
-`Remove tag separators in caption`: If checked, tag separators (commas by
-default) will be removed from the generated captions.
+创建虚拟环境并安装依赖。下面使用中国大陆 PyPI 镜像加速依赖解析。
 
-`Discourage from caption`: Words or phrases that should not be present in the
-generated captions.
-You can separate multiple words or phrases with commas (`,`).
-For example, you can put `appears,seems,possibly` to prevent the model from
-using an uncertain tone in the captions.
-The words may still be generated due to limitations related to tokenization.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip -i https://pypi.tuna.tsinghua.edu.cn/simple
+python -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+python taggui/run_gui.py
+```
 
-`Include in caption`: Words or phrases that should be present somewhere in the
-generated captions.
-You can separate multiple words or phrases with commas (`,`).
-You can also allow the captioning model to choose from a group of words or
-phrases by separating them with `|`.
-For example, if you put `cat,orange|white|black`, the model will attempt to
-generate captions that contain the word `cat` and either `orange`, `white`,
-or `black`.
-It is not guaranteed that all of your specifications will be met.
+The repository retains `taggui.spec` as a reproducible local packaging recipe,
+but compiled applications are not distributed through this repository.
 
-`Tags to exclude` (WD Tagger models): Tags that should not be generated,
-separated by commas.
+仓库保留 `taggui.spec` 作为本地可复现构建配置，但不通过本仓库分发编译程序。
 
-Many of the other generation parameters are described in the
-[Hugging Face documentation](https://huggingface.co/docs/transformers/main/en/main_classes/text_generation#transformers.GenerationConfig).
+## Data And Privacy / 数据与隐私
 
-## Advanced Image List Filtering
+- Images, captions, models, and caches stay on the user's computer.
+- `models/`, build output, logs, and local font binaries are ignored by Git.
+- `.tagcache/review.json` is temporary and removed after review confirmation or
+  cancellation.
 
-The basic functionality of filtering for images that contain a certain tag is
-available by clicking on the tag in the `All Tags` pane.
-In addition to this, you can construct more complex filters in
-the `Filter Images` box at the top of the `Images` pane.
+- 图片、标注、模型和缓存均保留在用户计算机上。
+- `models/`、构建产物、日志和本地字体文件均被 Git 忽略。
+- `.tagcache/review.json` 仅供临时审查使用，确认或取消后会自动清理。
 
-<details>
-<summary>
-Click here to see the full documentation for the filter syntax.
-</summary>
+## Credits And License / 来源与许可证
 
-### Filter criteria
+LoRA Dataset Captioner - PAseer is based on
+[TagGUI 1.34.0](https://github.com/jhc13/taggui). The original project history
+and GPL-3.0 license are retained. See [NOTICE.md](NOTICE.md) for attribution and
+[HELP.md](HELP.md) for the bilingual user guide.
 
-These are the prefixes you can use to specify the filter criteria you want to
-apply:
+LoRA Dataset Captioner - PAseer 基于
+[TagGUI 1.34.0](https://github.com/jhc13/taggui) 开发，保留原项目历史和
+GPL-3.0 许可证。上游归属见 [NOTICE.md](NOTICE.md)，中英文使用说明见
+[HELP.md](HELP.md)。
 
-- `tag:`: Images that have the filter term as a tag
-    - `tag:cat` will match images with the tag `cat`.
-- `caption`: Images that contain the filter term in the caption
-    - The caption is the list of tags as a single string, as it appears in the
-      `.txt` file.
-    - `caption:cat` will match images that have `cat` anywhere in the
-      caption. For example, images with the tag `orange cat` or the
-      tag `catastrophe`.
-- `name`: Images that contain the filter term in the file name
-    - `name:cat` will match images such as `cat-1.jpg` or `large_cat.png`.
-- `path`: Images that contain the filter term in the full file path
-    - `path:cat` will match images such as `C:\Users\cats\dog.jpg` or
-      `/home/dogs/cat.jpg`.
-- You can also use a filter term with no prefix to filter for images that
-  contain the term in either the caption or the file path.
-    - `cat` will match images containing `cat` in the caption or file path.
-
-The following are prefixes for numeric filters. The operators `=` (`==` also
-works), `!=`, `<`, `>`, `<=`, and `>=` are used to specify the type of
-comparison.
-
-- `tags`: Images that have the specified number of tags
-    - `tags:=13` will match images that have exactly 13 tags.
-    - `tags:!=7` will match images that do not have exactly 7 tags (images with
-      less than 7 tags or more than 7 tags).
-- `chars`: Images that have the specified number of characters in the caption
-    - `chars:<100` will match images that have less than 100 characters in the
-      caption.
-    - `chars:>=30` will match images that have 30 or more characters in the
-      caption.
-- `tokens`: Images that have the specified number of tokens in the caption
-    - `tokens:>75` will match images that have more than 75 tokens in the
-      caption.
-    - `tokens:<=50` will match images that have 50 or fewer tokens in the
-      caption.
-
-### Spaces and quotes
-
-If the filter term contains spaces, you must enclose it in quotes (either
-single or double quotes).
-For example, to find images with the tag `orange cat`, you must
-use `tag:"orange cat"` or `tag:'orange cat'`.
-If you have both spaces and quotes in the filter term, you can escape the
-quotes with backslashes.
-For example, you can use `tag:"orange \"cat\""` for the tag `orange "cat"`.
-An alternative is to use different types of quotes for the outer and inner
-quotes, like so: `tag:'orange "cat"'`.
-
-### Wildcards
-
-You can use the `*` character as a wildcard to match any number of any
-characters, and the `?` character to match any single character.
-For example, `tag:*cat` will match images with tags like `orange cat`,
-`large cat`, and `cat`.
-
-### Combining filters
-
-Logical operators can be used to combine multiple filters:
-
-- `NOT`: Images that do not match the filter
-    - `NOT tag:cat` will match images that do not have the tag `cat`.
-- `AND`: Images that match both filters before and after the operator
-    - `tag:cat AND tag:orange` will match images that have both the tag `cat`
-      and the tag `orange`.
-- `OR`: Images that match either filter before or after the operator
-    - `tag:cat OR tag:dog` will match images that have either the tag `cat` or
-      the tag `dog`, or both.
-
-The lowercase versions of these operators will also work: `not`, `and`,
-and `or`.
-
-The operator precedence is `NOT` > `AND` > `OR`, so by default, `NOT` will be
-evaluated first, then `AND`, then `OR`.
-You can use parentheses to change this order.
-For example, in `tag:cat AND (tag:orange OR tag:white)`, the `OR` will be
-evaluated first, matching images that have the tag `cat` and either the
-tag `orange` or the tag `white`.
-You can nest parentheses and operators to create arbitrarily complex filters.
-</details>
-
-## Controls
-
-- ⭐ Previous / next image: `Ctrl`+`Up` / `Down` (just `Up` / `Down` also works
-  in some cases)
-- Jump to the first untagged image: `Ctrl`+`J`
-- Focus the `Filter Images` box: `Alt`+`F`
-- Focus the `Add Tag` box: `Alt`+`A`
-- Focus the `Image Tags` list: `Alt`+`I`
-- Focus the `Search Tags` box: `Alt`+`S`
-- Focus the `Start Auto-Captioning` button: `Alt`+`C`
-
-### Images pane
-
-- First / last image: `Home` / `End`
-- Select multiple images: Hold `Ctrl` or `Shift` and click the images
-- Select all images: `Ctrl`+`A`
-- Invert selection: `Ctrl`+`I`
-- Right-clicking on an image will bring up the context menu, which includes
-  actions such as copying and pasting tags and moving or copying selected
-  images to another directory.
-
-### Image Tags pane
-
-- Add a tag: Type the tag into the `Add Tag` box and press `Enter`
-- ⭐ Add the first tag suggested by autocomplete: `Ctrl`+`Enter`
-- Add a tag to multiple images: Select the images in the image list add
-  the tag
-- Delete a tag: Select the tag and press `Delete`
-- Rename a tag: Double-click the tag, or select the tag and press `F2`
-- Reorder tags: Drag and drop the tags
-- Select multiple tags: Hold `Ctrl` or `Shift` and click the tags
-
-### All Tags pane
-
-- Show all images containing a tag: Select the tag (When `Tag click action` is
-  set to `Filter images for tag`)
-- Add a tag to selected images: Click the tag (When `Tag click action` is set
-  to `Add tag to selected images`)
-- Delete all instances of a tag: Select the tag and press `Delete`
-- Rename all instances of a tag: Double-click the tag, or select the tag and
-  press `F2`
-
-The `Edit` menu contains additional features for batch tag operations, such as
-`Find and Replace` (`Ctrl`+`R`) and `Batch Reorder Tags` (`Ctrl`+`B`).
+- Maintainer / 维护者: **PAseer / 过客**
+- GitHub: <https://github.com/NBSTpeterhill>
+- License / 许可证: [GNU GPL-3.0](LICENSE)

@@ -6,9 +6,11 @@ from PIL import UnidentifiedImageError
 from PySide6.QtCore import QModelIndex, QThread, Qt, Signal
 
 from auto_captioning.auto_captioning_model import AutoCaptioningModel
+from auto_captioning.annotation_context import apply_annotation_context
 from auto_captioning.models_list import get_model_class
 from models.image_list_model import ImageListModel
 from utils.enums import CaptionPosition
+from utils.gpu import clear_cuda_memory
 from utils.image import Image
 from utils.settings import get_tag_separator
 
@@ -71,14 +73,28 @@ class CaptioningThread(QThread):
         self.caption_settings = caption_settings
         self.tag_separator = tag_separator
         self.models_directory_path = models_directory_path
+        self.annotation_context = caption_settings.get('annotation_context')
         self.is_error = False
         self.is_canceled = False
 
-    def run_captioning(self):
-        model_id = self.caption_settings['model_id']
+    def get_combined_caption(self, image_row: int,
+                             generated_captions: dict) -> str:
+        captions = generated_captions.get(image_row, {})
+        output_order = self.caption_settings.get('output_model_order')
+        if not output_order:
+            output_order = [model['model_id']
+                            for model in self.caption_settings['models']]
+        return self.tag_separator.join(
+            caption for model_id in output_order
+            for caption in [captions.get(model_id, '')]
+            if caption)
+
+    def run_model(self, model_settings: dict, generated_captions: dict,
+                  work_offset: int, emit_intermediate_results: bool):
+        model_id = model_settings['model_id']
         model_class = get_model_class(model_id)
         model: AutoCaptioningModel = model_class(
-            captioning_thread_=self, caption_settings=self.caption_settings)
+            captioning_thread_=self, caption_settings=model_settings)
         error_message = model.get_error_message()
         if error_message:
             self.is_error = True
@@ -90,14 +106,12 @@ class CaptioningThread(QThread):
         if self.is_canceled:
             print('Canceled captioning.')
             return
-        self.clear_console_text_edit_requested.emit()
         selected_image_count = len(self.selected_image_indices)
         are_multiple_images_selected = selected_image_count > 1
         captioning_start_datetime = datetime.now()
         captioning_message = model.get_captioning_message(
             are_multiple_images_selected, captioning_start_datetime)
         print(captioning_message)
-        caption_position = self.caption_settings['caption_position']
         for i, image_index in enumerate(self.selected_image_indices):
             start_time = perf_counter()
             if self.is_canceled:
@@ -114,10 +128,20 @@ class CaptioningThread(QThread):
                 continue
             caption, console_output_caption = model.generate_caption(
                 model_inputs, image_prompt)
-            tags = add_caption_to_tags(image.tags, caption, caption_position)
-            self.caption_generated.emit(image_index, caption, tags)
-            if are_multiple_images_selected:
-                self.progress_bar_update_requested.emit(i + 1)
+            generated_captions.setdefault(image_index.row(), {})[model_id] = (
+                caption)
+            if emit_intermediate_results:
+                combined = self.get_combined_caption(image_index.row(),
+                                                     generated_captions)
+                tags = add_caption_to_tags(image.tags, combined,
+                                           self.caption_settings[
+                                               'caption_position'])
+                if self.caption_settings['caption_position'] != (
+                        CaptionPosition.DO_NOT_ADD):
+                    tags = apply_annotation_context(tags,
+                                                    self.annotation_context)
+                self.caption_generated.emit(image_index, combined, tags)
+            self.progress_bar_update_requested.emit(work_offset + i + 1)
             if i == 0 and not are_multiple_images_selected:
                 self.clear_console_text_edit_requested.emit()
             if console_output_caption is None:
@@ -135,6 +159,52 @@ class CaptioningThread(QThread):
                   f'{format_duration(total_captioning_duration)} '
                   f'({average_captioning_duration:.1f} s/image) at '
                   f'{captioning_end_datetime.strftime("%Y-%m-%d %H:%M:%S")}.')
+
+    def release_model(self):
+        parent = self.parent()
+        if hasattr(parent, 'release_loaded_model'):
+            parent.release_loaded_model()
+        else:
+            parent.processor = None
+            parent.model = None
+            parent.model_id = None
+            clear_cuda_memory()
+
+    def run_captioning(self):
+        models = self.caption_settings['models']
+        caption_position = self.caption_settings['caption_position']
+        emit_intermediate_results = caption_position in (
+            CaptionPosition.AFTER_LAST_TAG,
+            CaptionPosition.OVERWRITE_ALL_TAGS,
+        ) and not self.caption_settings.get('defer_caption_emission', False)
+        generated_captions = {index.row(): {}
+                              for index in self.selected_image_indices}
+
+        self.clear_console_text_edit_requested.emit()
+        for model_index, model_settings in enumerate(models):
+            if self.is_canceled:
+                print('Canceled captioning.')
+                return
+            print(f'\n=== Model {model_index + 1}/{len(models)}: '
+                  f'{model_settings["model_id"]} ===')
+            self.run_model(model_settings, generated_captions,
+                           model_index * len(self.selected_image_indices),
+                           emit_intermediate_results)
+            self.release_model()
+
+        if not emit_intermediate_results:
+            # Reapply the combined result once for the less common positions.
+            for image_index in self.selected_image_indices:
+                image: Image = self.image_list_model.data(
+                    image_index, Qt.ItemDataRole.UserRole)
+                combined = self.get_combined_caption(image_index.row(),
+                                                     generated_captions)
+                tags = add_caption_to_tags(image.tags, combined,
+                                           caption_position)
+                if caption_position != CaptionPosition.DO_NOT_ADD:
+                    tags = apply_annotation_context(
+                        tags, self.annotation_context)
+                self.caption_generated.emit(image_index, combined, tags)
 
     def run(self):
         try:

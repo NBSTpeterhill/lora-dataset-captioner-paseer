@@ -1,11 +1,12 @@
 from pathlib import Path
 
-from PySide6.QtCore import QKeyCombination, QModelIndex, QUrl, Qt, Slot
+from PySide6.QtCore import QKeyCombination, QModelIndex, QSize, QUrl, Qt, Slot
 from PySide6.QtGui import (QAction, QCloseEvent, QDesktopServices, QIcon,
-                           QKeySequence, QPixmap, QShortcut)
-from PySide6.QtWidgets import (QApplication, QFileDialog, QMainWindow,
-                               QMessageBox, QStackedWidget, QVBoxLayout,
-                               QWidget)
+                           QFont, QKeySequence, QPixmap, QShortcut)
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QMainWindow,
+                               QFrame, QHBoxLayout, QLabel, QMessageBox,
+                               QLineEdit, QPushButton, QSplitter, QStackedWidget,
+                               QVBoxLayout, QWidget)
 from transformers import AutoTokenizer
 
 from dialogs.batch_reorder_tags_dialog import BatchReorderTagsDialog
@@ -15,8 +16,11 @@ from models.image_list_model import ImageListModel
 from models.image_tag_list_model import ImageTagListModel
 from models.proxy_image_list_model import ProxyImageListModel
 from models.tag_counter_model import TagCounterModel
+from utils.app_info import (PRODUCT_TITLE, PRODUCT_VERSION, REPOSITORY_URL,
+                            UPSTREAM_REPOSITORY_URL)
 from utils.big_widgets import BigPushButton
 from utils.image import Image
+from utils.i18n import tr
 from utils.key_press_forwarder import KeyPressForwarder
 from utils.settings import DEFAULT_SETTINGS, get_settings, get_tag_separator
 from utils.shortcut_remover import ShortcutRemover
@@ -28,13 +32,14 @@ from widgets.image_tags_editor import ImageTagsEditor
 from widgets.image_viewer import ImageViewer
 
 ICON_PATH = Path('images/icon.ico')
-GITHUB_REPOSITORY_URL = 'https://github.com/jhc13/taggui'
+HELP_PATH = Path('HELP.md')
 TOKENIZER_DIRECTORY_PATH = Path('clip-vit-base-patch32')
 
 
 class MainWindow(QMainWindow):
     def __init__(self, app: QApplication):
         super().__init__()
+        self.setWindowTitle(PRODUCT_TITLE)
         self.app = app
         self.settings = get_settings()
         # The path of the currently loaded directory. This is set later when a
@@ -55,57 +60,45 @@ class MainWindow(QMainWindow):
         self.tag_counter_model = TagCounterModel()
         self.image_tag_list_model = ImageTagListModel()
 
-        self.setWindowIcon(QIcon(QPixmap(get_resource_path(ICON_PATH))))
+        # Load the ICO directly so Windows can choose its native 16-256 px
+        # frame. Wrapping it in QPixmap would keep only the smallest frame and
+        # make the taskbar icon look blurred or like a fallback application.
+        self.setWindowIcon(QIcon(str(get_resource_path(ICON_PATH))))
         # Not setting this results in some ugly colors.
         self.setPalette(self.app.style().standardPalette())
         # The font size must be set before creating the widgets to ensure that
         # everything has the correct font size.
         self.set_font_size()
         self.image_viewer = ImageViewer(self.proxy_image_list_model)
-        self.create_central_widget()
         self.image_list = ImageList(self.proxy_image_list_model,
                                     tag_separator, image_list_image_width)
-        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea,
-                           self.image_list)
         self.image_tags_editor = ImageTagsEditor(
             self.proxy_image_list_model, self.tag_counter_model,
             self.image_tag_list_model, self.image_list, tokenizer,
             tag_separator)
-        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea,
-                           self.image_tags_editor)
         self.all_tags_editor = AllTagsEditor(self.tag_counter_model)
         self.tag_counter_model.all_tags_list = (self.all_tags_editor
                                                 .all_tags_list)
-        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea,
-                           self.all_tags_editor)
         self.auto_captioner = AutoCaptioner(self.image_list_model,
                                             self.image_list)
-        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea,
-                           self.auto_captioner)
-        self.tabifyDockWidget(self.all_tags_editor, self.auto_captioner)
-        self.all_tags_editor.raise_()
-        # Set default widths for the dock widgets.
-        # Temporarily set a size for the window so that the dock widgets can be
-        # expanded to their default widths. If the window geometry was
-        # previously saved, it will be restored later.
-        self.resize(image_list_image_width * 8,
-                    int(image_list_image_width * 4.5))
-        self.resizeDocks([self.image_list, self.image_tags_editor,
-                          self.all_tags_editor],
-                         [int(image_list_image_width * 2.5)] * 3,
-                         Qt.Orientation.Horizontal)
+        self.create_central_widget()
+        self.auto_captioner.set_annotation_context_provider(
+            self.get_annotation_context)
+        self.setMinimumSize(1400, 820)
+        self.resize(1840, 1060)
         # Disable some widgets until a directory is loaded.
         self.image_tags_editor.tag_input_box.setDisabled(True)
         self.auto_captioner.start_cancel_button.setDisabled(True)
-        self.reload_directory_action = QAction('Reload Directory', parent=self)
+        self.reload_directory_action = QAction(tr('Reload Directory'), parent=self)
         self.reload_directory_action.setDisabled(True)
-        self.undo_action = QAction('Undo', parent=self)
-        self.redo_action = QAction('Redo', parent=self)
-        self.toggle_image_list_action = QAction('Images', parent=self)
-        self.toggle_image_tags_editor_action = QAction('Image Tags',
+        self.reload_image_button.setDisabled(True)
+        self.undo_action = QAction(tr('Undo'), parent=self)
+        self.redo_action = QAction(tr('Redo'), parent=self)
+        self.toggle_image_list_action = QAction(tr('Images'), parent=self)
+        self.toggle_image_tags_editor_action = QAction(tr('Image Tags'),
                                                        parent=self)
-        self.toggle_all_tags_editor_action = QAction('All Tags', parent=self)
-        self.toggle_auto_captioner_action = QAction('Auto-Captioner',
+        self.toggle_all_tags_editor_action = QAction(tr('All Tags'), parent=self)
+        self.toggle_auto_captioner_action = QAction(tr('Auto-Captioner'),
                                                     parent=self)
         self.create_menus()
 
@@ -187,31 +180,171 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
     def set_font_size(self):
-        font = self.app.font()
+        # Prefer familiar system fonts without redistributing font files.
+        font = QFont()
+        font.setFamilies(['Times New Roman', 'STKaiti', '华文楷体',
+                          'Microsoft YaHei UI', 'Segoe UI'])
         font_size = self.settings.value(
             'font_size', defaultValue=DEFAULT_SETTINGS['font_size'], type=int)
         font.setPointSize(font_size)
         self.app.setFont(font)
 
     def create_central_widget(self):
-        central_widget = QStackedWidget()
+        root = QWidget()
+        root.setObjectName('workspaceRoot')
+        root_layout = QVBoxLayout(root)
+        root_layout.setContentsMargins(14, 10, 14, 14)
+        root_layout.setSpacing(10)
+
+        brand_bar = QFrame()
+        brand_bar.setObjectName('brandBar')
+        brand_layout = QHBoxLayout(brand_bar)
+        brand_layout.setContentsMargins(16, 8, 18, 8)
+        logo_label = QLabel()
+        logo_label.setPixmap(QPixmap(get_resource_path(
+            Path('images/paseer-logo.svg'))).scaled(
+                44, 44, Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation))
+        wordmark = QLabel('LoRA Dataset Captioner')
+        wordmark.setObjectName('wordmark')
+        wordmark.setFont(QFont('Times New Roman', 18, QFont.Weight.Bold))
+        subtitle = QLabel(
+            f'PAseer · {PRODUCT_VERSION} · {tr("Visual Annotation Studio")}')
+        subtitle.setObjectName('brandSubtitle')
+        status = QLabel('●  LOCAL AI')
+        status.setObjectName('localStatus')
+        brand_layout.addWidget(logo_label)
+        brand_layout.addWidget(wordmark)
+        brand_layout.addSpacing(8)
+        brand_layout.addWidget(subtitle)
+        brand_layout.addStretch()
+        brand_layout.addWidget(status)
+        root_layout.addWidget(brand_bar)
+
+        self.workspace_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.workspace_splitter.setObjectName('workspaceSplitter')
+
+        left_splitter = QSplitter(Qt.Orientation.Vertical)
+        left_splitter.setObjectName('leftColumn')
+        left_splitter.setMinimumWidth(540)
+        self.image_stack = QStackedWidget()
+        self.image_stack.setObjectName('imageStage')
         # Put the button inside a widget so that it will not fill up the entire
         # space.
         load_directory_widget = QWidget()
-        load_directory_button = BigPushButton('Load Directory...')
+        load_directory_widget.setObjectName('emptyState')
+        empty_layout = QVBoxLayout(load_directory_widget)
+        empty_logo = QLabel()
+        empty_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_logo.setPixmap(QPixmap(get_resource_path(
+            Path('images/paseer-logo.svg'))).scaled(
+                210, 210, Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation))
+        empty_title = QLabel(tr('See more complete meaning in every image'))
+        empty_title.setObjectName('emptyTitle')
+        empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        load_directory_button = BigPushButton(tr('Load image directory'))
+        load_directory_button.setObjectName('primaryButton')
+        load_directory_button.setIcon(QIcon(str(get_resource_path(
+            Path('images/icons/folder-open.svg')))))
+        load_directory_button.setIconSize(QSize(26, 26))
+        load_directory_button.setMaximumWidth(320)
         load_directory_button.clicked.connect(self.select_and_load_directory)
-        QVBoxLayout(load_directory_widget).addWidget(
-            load_directory_button, alignment=Qt.AlignmentFlag.AlignCenter)
-        central_widget.addWidget(load_directory_widget)
-        central_widget.addWidget(self.image_viewer)
-        self.setCentralWidget(central_widget)
+        empty_layout.addStretch()
+        empty_layout.addWidget(empty_logo)
+        empty_layout.addWidget(empty_title)
+        empty_layout.addSpacing(22)
+        empty_layout.addWidget(load_directory_button,
+                               alignment=Qt.AlignmentFlag.AlignCenter)
+        empty_layout.addStretch()
+        self.image_stack.addWidget(load_directory_widget)
+        self.image_stack.addWidget(self.image_viewer)
+        image_panel = QWidget()
+        image_panel.setObjectName('imagePanel')
+        image_panel_layout = QVBoxLayout(image_panel)
+        image_panel_layout.setContentsMargins(0, 0, 0, 0)
+        image_panel_layout.setSpacing(8)
+        image_toolbar = QHBoxLayout()
+        self.load_image_button = QPushButton(tr('Load folder'))
+        self.load_image_button.setIcon(QIcon(str(get_resource_path(
+            Path('images/icons/folder-open.svg')))))
+        self.reload_image_button = QPushButton(tr('Reload image'))
+        self.reload_image_button.setIcon(QIcon(str(get_resource_path(
+            Path('images/icons/refresh.svg')))))
+        trigger_word_label = QLabel(tr('Trigger word'))
+        self.trigger_word_line_edit = QLineEdit()
+        self.trigger_word_line_edit.setObjectName('triggerWordInput')
+        self.trigger_word_line_edit.setPlaceholderText(tr(
+            'Optional: any custom trigger word'))
+        self.trigger_word_line_edit.setToolTip(tr(
+            'The trigger word is entirely user-defined. It may be a name, original token, or any other text.'))
+        self.trigger_word_line_edit.setClearButtonEnabled(True)
+        self.trigger_word_line_edit.setMinimumWidth(150)
+        self.trigger_word_line_edit.setMaximumWidth(280)
+        self.trigger_type_combo_box = QComboBox()
+        self.trigger_type_combo_box.setObjectName('triggerTypeComboBox')
+        self.trigger_type_combo_box.addItem(tr('Auto infer'), 'auto')
+        self.trigger_type_combo_box.addItem(tr('Character'), 'character')
+        self.trigger_type_combo_box.addItem(tr('Art style'), 'style')
+        self.trigger_type_combo_box.addItem(tr('Object'), 'object')
+        self.trigger_type_combo_box.addItem(tr('Background'), 'background')
+        self.trigger_type_combo_box.setMaximumWidth(145)
+        self.load_image_button.clicked.connect(self.select_and_load_directory)
+        self.reload_image_button.clicked.connect(self.reload_image)
+        image_toolbar.addWidget(self.load_image_button)
+        image_toolbar.addWidget(self.reload_image_button)
+        image_toolbar.addSpacing(8)
+        image_toolbar.addWidget(trigger_word_label)
+        image_toolbar.addWidget(self.trigger_word_line_edit, stretch=1)
+        image_toolbar.addWidget(self.trigger_type_combo_box)
+        image_toolbar.addStretch()
+        image_panel_layout.addLayout(image_toolbar)
+        image_panel_layout.addWidget(self.image_stack, stretch=1)
+        left_splitter.addWidget(image_panel)
+        left_splitter.addWidget(self.image_list)
+        left_splitter.setStretchFactor(0, 3)
+        left_splitter.setStretchFactor(1, 2)
+        left_splitter.setSizes([620, 370])
+
+        middle_splitter = QSplitter(Qt.Orientation.Vertical)
+        middle_splitter.setObjectName('middleColumn')
+        middle_splitter.setMinimumWidth(470)
+        middle_splitter.addWidget(self.image_tags_editor)
+        middle_splitter.addWidget(self.all_tags_editor)
+        middle_splitter.setStretchFactor(0, 3)
+        middle_splitter.setStretchFactor(1, 2)
+        middle_splitter.setSizes([570, 420])
+
+        self.workspace_splitter.addWidget(left_splitter)
+        self.workspace_splitter.addWidget(middle_splitter)
+        self.workspace_splitter.addWidget(self.auto_captioner)
+        self.auto_captioner.setMinimumWidth(440)
+        self.workspace_splitter.setStretchFactor(0, 5)
+        self.workspace_splitter.setStretchFactor(1, 3)
+        self.workspace_splitter.setStretchFactor(2, 3)
+        self.workspace_splitter.setSizes([700, 560, 520])
+        root_layout.addWidget(self.workspace_splitter, stretch=1)
+        self.setCentralWidget(root)
+
+    def get_annotation_context(self) -> dict:
+        return {
+            'trigger_word': self.trigger_word_line_edit.text().strip(),
+            'annotation_type': self.trigger_type_combo_box.currentData(),
+            'attributes': '',
+        }
+
+    @Slot(str)
+    def set_confirmed_annotation_type(self, annotation_type: str):
+        index = self.trigger_type_combo_box.findData(annotation_type)
+        if index >= 0:
+            self.trigger_type_combo_box.setCurrentIndex(index)
 
     def load_directory(self, path: Path, select_index: int = 0,
                        save_path_to_settings: bool = False):
         self.directory_path = path.resolve()
         if save_path_to_settings:
             self.settings.setValue('directory_path', str(self.directory_path))
-        self.setWindowTitle(path.name)
+        self.setWindowTitle(f'{path.name} - {PRODUCT_TITLE}')
         self.image_list_model.load_directory(path)
         self.image_list.filter_line_edit.clear()
         self.all_tags_editor.filter_line_edit.clear()
@@ -220,8 +353,9 @@ class MainWindow(QMainWindow):
         self.image_list_selection_model.clearCurrentIndex()
         self.image_list.list_view.setCurrentIndex(
             self.proxy_image_list_model.index(select_index, 0))
-        self.centralWidget().setCurrentWidget(self.image_viewer)
+        self.image_stack.setCurrentWidget(self.image_viewer)
         self.reload_directory_action.setDisabled(False)
+        self.reload_image_button.setDisabled(False)
         self.image_tags_editor.tag_input_box.setDisabled(False)
         self.auto_captioner.start_cancel_button.setDisabled(False)
 
@@ -236,6 +370,42 @@ class MainWindow(QMainWindow):
             return
         self.load_directory(Path(load_directory_path),
                             save_path_to_settings=True)
+
+    @Slot()
+    def select_and_load_image(self):
+        initial_directory = str(self.directory_path or '')
+        formats = self.settings.value(
+            'image_list_file_formats',
+            defaultValue=DEFAULT_SETTINGS['image_list_file_formats'], type=str)
+        patterns = ' '.join(
+            f'*.{suffix.strip().lstrip(".")}' for suffix in formats.split(','))
+        image_path, _ = QFileDialog.getOpenFileName(
+            self, tr('Load image'), initial_directory,
+            f'Images ({patterns});;All files (*)')
+        if not image_path:
+            return
+        image_path = Path(image_path).resolve()
+        self.load_directory(image_path.parent, save_path_to_settings=True)
+        for row, image in enumerate(self.image_list_model.images):
+            if image.path.resolve() == image_path:
+                source_index = self.image_list_model.index(row, 0)
+                proxy_index = self.proxy_image_list_model.mapFromSource(
+                    source_index)
+                self.image_list.list_view.setCurrentIndex(proxy_index)
+                break
+
+    @Slot()
+    def reload_image(self):
+        current_index = self.image_list.list_view.currentIndex()
+        if not current_index.isValid():
+            return
+        image = self.proxy_image_list_model.data(
+            current_index, Qt.ItemDataRole.UserRole)
+        image.thumbnail = None
+        self.image_viewer.image_label.load_image(image.path)
+        source_index = self.proxy_image_list_model.mapToSource(current_index)
+        self.image_list_model.dataChanged.emit(source_index, source_index)
+        self.image_list.list_view.viewport().update()
 
     @Slot()
     def reload_directory(self):
@@ -304,8 +474,8 @@ class MainWindow(QMainWindow):
     def create_menus(self):
         menu_bar = self.menuBar()
 
-        file_menu = menu_bar.addMenu('File')
-        load_directory_action = QAction('Load Directory...', parent=self)
+        file_menu = menu_bar.addMenu(tr('File'))
+        load_directory_action = QAction(tr('Load Directory...'), parent=self)
         load_directory_action.setShortcut(QKeySequence('Ctrl+L'))
         load_directory_action.triggered.connect(self.select_and_load_directory)
         file_menu.addAction(load_directory_action)
@@ -313,16 +483,16 @@ class MainWindow(QMainWindow):
             [QKeySequence('Ctrl+Shift+L'), QKeySequence('F5')])
         self.reload_directory_action.triggered.connect(self.reload_directory)
         file_menu.addAction(self.reload_directory_action)
-        settings_action = QAction('Settings...', parent=self)
+        settings_action = QAction(tr('Settings...'), parent=self)
         settings_action.setShortcut(QKeySequence('Ctrl+Alt+S'))
         settings_action.triggered.connect(self.show_settings_dialog)
         file_menu.addAction(settings_action)
-        exit_action = QAction('Exit', parent=self)
+        exit_action = QAction(tr('Exit'), parent=self)
         exit_action.setShortcut(QKeySequence('Ctrl+W'))
         exit_action.triggered.connect(self.close)
         file_menu.addAction(exit_action)
 
-        edit_menu = menu_bar.addMenu('Edit')
+        edit_menu = menu_bar.addMenu(tr('Edit'))
         self.undo_action.setShortcut(QKeySequence('Ctrl+Z'))
         self.undo_action.triggered.connect(self.image_list_model.undo)
         self.undo_action.setDisabled(True)
@@ -331,30 +501,30 @@ class MainWindow(QMainWindow):
         self.redo_action.triggered.connect(self.image_list_model.redo)
         self.redo_action.setDisabled(True)
         edit_menu.addAction(self.redo_action)
-        find_and_replace_action = QAction('Find and Replace...', parent=self)
+        find_and_replace_action = QAction(tr('Find and Replace...'), parent=self)
         find_and_replace_action.setShortcut(QKeySequence('Ctrl+R'))
         find_and_replace_action.triggered.connect(
             self.show_find_and_replace_dialog)
         edit_menu.addAction(find_and_replace_action)
-        batch_reorder_tags_action = QAction('Batch Reorder Tags...',
+        batch_reorder_tags_action = QAction(tr('Batch Reorder Tags...'),
                                             parent=self)
         batch_reorder_tags_action.setShortcut(QKeySequence('Ctrl+B'))
         batch_reorder_tags_action.triggered.connect(
             self.show_batch_reorder_tags_dialog)
         edit_menu.addAction(batch_reorder_tags_action)
-        remove_duplicate_tags_action = QAction('Remove Duplicate Tags',
+        remove_duplicate_tags_action = QAction(tr('Remove Duplicate Tags'),
                                                parent=self)
         remove_duplicate_tags_action.setShortcut(QKeySequence('Ctrl+D'))
         remove_duplicate_tags_action.triggered.connect(
             self.remove_duplicate_tags)
         edit_menu.addAction(remove_duplicate_tags_action)
-        remove_empty_tags_action = QAction('Remove Empty Tags', parent=self)
+        remove_empty_tags_action = QAction(tr('Remove Empty Tags'), parent=self)
         remove_empty_tags_action.setShortcut(QKeySequence('Ctrl+E'))
         remove_empty_tags_action.triggered.connect(
             self.remove_empty_tags)
         edit_menu.addAction(remove_empty_tags_action)
 
-        view_menu = menu_bar.addMenu('View')
+        view_menu = menu_bar.addMenu(tr('View'))
         self.toggle_image_list_action.setCheckable(True)
         self.toggle_image_tags_editor_action.setCheckable(True)
         self.toggle_all_tags_editor_action.setCheckable(True)
@@ -372,11 +542,20 @@ class MainWindow(QMainWindow):
         view_menu.addAction(self.toggle_all_tags_editor_action)
         view_menu.addAction(self.toggle_auto_captioner_action)
 
-        help_menu = menu_bar.addMenu('Help')
-        open_github_repository_action = QAction('GitHub', parent=self)
-        open_github_repository_action.triggered.connect(
-            lambda: QDesktopServices.openUrl(QUrl(GITHUB_REPOSITORY_URL)))
-        help_menu.addAction(open_github_repository_action)
+        help_menu = menu_bar.addMenu(tr('Help'))
+        user_guide_action = QAction(tr('User Guide (English / 中文)'), parent=self)
+        user_guide_action.triggered.connect(lambda: QDesktopServices.openUrl(
+            QUrl.fromLocalFile(str(get_resource_path(HELP_PATH)))))
+        original_github_action = QAction(tr('Original TagGUI on GitHub'), parent=self)
+        original_github_action.triggered.connect(lambda: QDesktopServices.openUrl(
+            QUrl(UPSTREAM_REPOSITORY_URL)))
+        paseer_github_action = QAction(tr('Project on GitHub'), parent=self)
+        paseer_github_action.triggered.connect(lambda: QDesktopServices.openUrl(
+            QUrl(REPOSITORY_URL)))
+        help_menu.addAction(user_guide_action)
+        help_menu.addSeparator()
+        help_menu.addAction(original_github_action)
+        help_menu.addAction(paseer_github_action)
 
     @Slot()
     def update_undo_and_redo_actions(self):
@@ -544,6 +723,8 @@ class MainWindow(QMainWindow):
                 self.all_tags_editor.isVisible()))
 
     def connect_auto_captioner_signals(self):
+        self.auto_captioner.annotation_type_confirmed.connect(
+            self.set_confirmed_annotation_type)
         self.auto_captioner.caption_generated.connect(
             lambda image_index, _, tags:
             self.image_list_model.update_image_tags(image_index, tags))
@@ -556,12 +737,16 @@ class MainWindow(QMainWindow):
                 self.auto_captioner.isVisible()))
 
     def restore(self):
-        # Restore the window geometry and state.
-        if self.settings.contains('geometry'):
+        layout_version = 2
+        saved_layout_version = self.settings.value(
+            'layout_version', 0, type=int)
+        # Old TagGUI dock geometry is incompatible with the three-column UI.
+        if (saved_layout_version == layout_version
+                and self.settings.contains('geometry')):
             self.restoreGeometry(self.settings.value('geometry', type=bytes))
         else:
-            self.showMaximized()
-        self.restoreState(self.settings.value('window_state', type=bytes))
+            self.resize(1840, 1060)
+            self.settings.setValue('layout_version', layout_version)
         # Get the last index of the last selected image.
         if self.settings.contains('image_index'):
             image_index = self.settings.value('image_index', type=int)

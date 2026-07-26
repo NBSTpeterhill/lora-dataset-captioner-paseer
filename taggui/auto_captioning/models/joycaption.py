@@ -24,7 +24,12 @@ class Joycaption(AutoCaptioningModel):
 
     @staticmethod
     def get_default_prompt() -> str:
-        return 'Briefly describe the image.'
+        return (
+            'Create a detailed comma-separated booru tag list for this image. '
+            'Prioritize characters, appearance, clothing, pose, expression, '
+            'camera angle, background, lighting, and visual style. Output '
+            'lowercase English tags only, without sentences or explanations.'
+        )
 
     def format_prompt(self, prompt: str) -> str:
         conversation = [

@@ -1,8 +1,10 @@
 from PySide6.QtCore import Qt, Slot
-from PySide6.QtWidgets import (QDialog, QFileDialog, QGridLayout, QLabel,
-                               QLineEdit, QPushButton, QVBoxLayout)
+from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QGridLayout,
+                               QLabel, QLineEdit, QPushButton, QVBoxLayout)
 
+from utils.i18n import LANGUAGES, tr
 from utils.settings import DEFAULT_SETTINGS, get_settings
+from utils.theme import apply_theme
 from utils.settings_widgets import (SettingsBigCheckBox, SettingsLineEdit,
                                     SettingsSpinBox)
 
@@ -11,26 +13,52 @@ class SettingsDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.settings = get_settings()
-        self.setWindowTitle('Settings')
+        self.setWindowTitle(tr('Settings'))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(20)
 
         grid_layout = QGridLayout()
-        grid_layout.addWidget(QLabel('Font size (pt)'), 0, 0,
+        grid_layout.addWidget(QLabel(tr('Interface language')), 0, 0,
                               Qt.AlignmentFlag.AlignRight)
-        grid_layout.addWidget(QLabel('File types to show in image list'), 1, 0,
+        grid_layout.addWidget(QLabel(tr('Theme')), 1, 0,
                               Qt.AlignmentFlag.AlignRight)
-        grid_layout.addWidget(QLabel('Image width in image list (px)'), 2, 0,
+        grid_layout.addWidget(QLabel(tr('Font size (pt)')), 2, 0,
                               Qt.AlignmentFlag.AlignRight)
-        grid_layout.addWidget(QLabel('Tag separator (\\n for newline)'), 3, 0,
+        grid_layout.addWidget(QLabel(tr('File types to show in image list')), 3, 0,
                               Qt.AlignmentFlag.AlignRight)
-        grid_layout.addWidget(QLabel('Insert space after tag separator'), 4, 0,
+        grid_layout.addWidget(QLabel(tr('Image width in image list (px)')), 4, 0,
                               Qt.AlignmentFlag.AlignRight)
-        grid_layout.addWidget(QLabel('Show tag autocomplete suggestions'),
-                              5, 0, Qt.AlignmentFlag.AlignRight)
-        grid_layout.addWidget(QLabel('Auto-captioning models directory'), 6, 0,
+        grid_layout.addWidget(QLabel(tr('Tag separator (\\n for newline)')), 5, 0,
                               Qt.AlignmentFlag.AlignRight)
+        grid_layout.addWidget(QLabel(tr('Insert space after tag separator')), 6, 0,
+                              Qt.AlignmentFlag.AlignRight)
+        grid_layout.addWidget(QLabel(tr('Show tag autocomplete suggestions')),
+                              7, 0, Qt.AlignmentFlag.AlignRight)
+        grid_layout.addWidget(QLabel(tr('Auto-captioning models directory')), 8, 0,
+                              Qt.AlignmentFlag.AlignRight)
+
+        language_combo_box = QComboBox()
+        for code, name in LANGUAGES.items():
+            language_combo_box.addItem(name, code)
+        current_language = self.settings.value(
+            'language', DEFAULT_SETTINGS['language'], str)
+        language_combo_box.setCurrentIndex(max(
+            0, language_combo_box.findData(current_language)))
+        language_combo_box.activated.connect(
+            lambda _: self.change_language(language_combo_box.currentData()))
+
+        theme_combo_box = QComboBox()
+        for name, key in ((tr('Dark'), 'dark'), (tr('Light'), 'light'),
+                          (tr('Eye care'), 'eye-care'),
+                          (tr('Colorblind'), 'colorblind')):
+            theme_combo_box.addItem(name, key)
+        current_theme = self.settings.value(
+            'theme', DEFAULT_SETTINGS['theme'], str)
+        theme_combo_box.setCurrentIndex(max(0, theme_combo_box.findData(
+            current_theme)))
+        theme_combo_box.activated.connect(
+            lambda _: self.change_theme(theme_combo_box.currentData()))
 
         font_size_spin_box = SettingsSpinBox(
             key='font_size', default=DEFAULT_SETTINGS['font_size'],
@@ -68,10 +96,12 @@ class SettingsDialog(QDialog):
             key='models_directory_path',
             default=DEFAULT_SETTINGS['models_directory_path'])
         self.models_directory_line_edit.setMinimumWidth(400)
-        self.models_directory_line_edit.setClearButtonEnabled(True)
+        self.models_directory_line_edit.setClearButtonEnabled(False)
+        self.models_directory_line_edit.setToolTip(
+            'Models are downloaded here instead of the system drive cache.')
         self.models_directory_line_edit.textChanged.connect(
             self.show_restart_warning)
-        models_directory_button = QPushButton('Select Directory...')
+        models_directory_button = QPushButton(tr('Select Directory...'))
         models_directory_button.setFixedWidth(
             int(models_directory_button.sizeHint().width() * 1.3))
         models_directory_button.clicked.connect(self.set_models_directory_path)
@@ -81,29 +111,33 @@ class SettingsDialog(QDialog):
         file_types_line_edit.setMinimumWidth(400)
         file_types_line_edit.textChanged.connect(self.show_restart_warning)
 
-        grid_layout.addWidget(font_size_spin_box, 0, 1,
+        grid_layout.addWidget(language_combo_box, 0, 1,
                               Qt.AlignmentFlag.AlignLeft)
-        grid_layout.addWidget(file_types_line_edit, 1, 1,
+        grid_layout.addWidget(theme_combo_box, 1, 1,
                               Qt.AlignmentFlag.AlignLeft)
-        grid_layout.addWidget(image_list_image_width_spin_box, 2, 1,
+        grid_layout.addWidget(font_size_spin_box, 2, 1,
                               Qt.AlignmentFlag.AlignLeft)
-        grid_layout.addWidget(tag_separator_line_edit, 3, 1,
+        grid_layout.addWidget(file_types_line_edit, 3, 1,
+                              Qt.AlignmentFlag.AlignLeft)
+        grid_layout.addWidget(image_list_image_width_spin_box, 4, 1,
+                              Qt.AlignmentFlag.AlignLeft)
+        grid_layout.addWidget(tag_separator_line_edit, 5, 1,
                               Qt.AlignmentFlag.AlignLeft)
         grid_layout.addWidget(self.insert_space_after_tag_separator_check_box,
-                              4, 1, Qt.AlignmentFlag.AlignLeft)
-        grid_layout.addWidget(autocomplete_tags_check_box, 5, 1,
+                              6, 1, Qt.AlignmentFlag.AlignLeft)
+        grid_layout.addWidget(autocomplete_tags_check_box, 7, 1,
                               Qt.AlignmentFlag.AlignLeft)
-        grid_layout.addWidget(self.models_directory_line_edit, 6, 1,
+        grid_layout.addWidget(self.models_directory_line_edit, 8, 1,
                               Qt.AlignmentFlag.AlignLeft)
-        grid_layout.addWidget(models_directory_button, 7, 1,
+        grid_layout.addWidget(models_directory_button, 9, 1,
                               Qt.AlignmentFlag.AlignLeft)
         layout.addLayout(grid_layout)
 
         # Prevent the grid layout from moving to the center when the warning
         # label is hidden.
         layout.addStretch()
-        self.restart_warning = ('Restart the application to apply the new '
-                                'settings.')
+        self.restart_warning = tr(
+            'Restart the application to apply the new settings.')
         self.warning_label = QLabel(self.restart_warning)
         self.warning_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.warning_label.setStyleSheet('color: red;')
@@ -112,6 +146,18 @@ class SettingsDialog(QDialog):
         # shown.
         self.setFixedSize(self.sizeHint())
         self.warning_label.hide()
+
+    @Slot(str)
+    def change_language(self, language: str):
+        self.settings.setValue('language', language)
+        self.settings.sync()
+        self.show_restart_warning()
+
+    @Slot(str)
+    def change_theme(self, theme: str):
+        self.settings.setValue('theme', theme)
+        self.settings.sync()
+        apply_theme(self.parent().app)
 
     @Slot()
     def show_restart_warning(self):

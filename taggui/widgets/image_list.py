@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import (QFile, QItemSelection, QItemSelectionModel,
                             QItemSelectionRange, QModelIndex, QSize, QUrl, Qt,
                             Signal, Slot)
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QResizeEvent
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QDockWidget,
                                QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QListView, QMenu, QMessageBox, QVBoxLayout,
@@ -18,6 +18,7 @@ from pyparsing import (CaselessKeyword, CaselessLiteral, Group, OpAssoc,
 
 from models.proxy_image_list_model import ProxyImageListModel
 from utils.image import Image
+from utils.i18n import tr
 from utils.settings import get_settings
 from utils.settings_widgets import SettingsComboBox
 from utils.utils import get_confirmation_dialog_reply, pluralize
@@ -41,7 +42,7 @@ def replace_filter_wildcards(filter_: str | list) -> str | list:
 class FilterLineEdit(QLineEdit):
     def __init__(self):
         super().__init__()
-        self.setPlaceholderText('Filter Images')
+        self.setPlaceholderText(tr('Filter images: name / path / tag'))
         self.setStyleSheet('padding: 8px;')
         self.setClearButtonEnabled(True)
         optionally_quoted_string = (QuotedString(quote_char='"', esc_char='\\')
@@ -106,10 +107,21 @@ class ImageListView(QListView):
         self.proxy_image_list_model = proxy_image_list_model
         self.tag_separator = tag_separator
         self.setModel(proxy_image_list_model)
-        self.setWordWrap(True)
+        # Keep each item a predictable thumbnail cell. The model no longer
+        # supplies aspect-ratio-dependent size hints, so removing tags from
+        # DisplayRole cannot collapse the image area into a thin strip.
+        self.setWordWrap(False)
+        self.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.setViewMode(QListView.ViewMode.IconMode)
+        self.setResizeMode(QListView.ResizeMode.Adjust)
+        self.setMovement(QListView.Movement.Static)
+        self.setWrapping(True)
+        self.setUniformItemSizes(True)
+        self.setSpacing(8)
         # If the actual height of the image is greater than 3 times the width,
         # the image will be scaled down to fit.
-        self.setIconSize(QSize(image_width, image_width * 3))
+        self.setIconSize(QSize(image_width, image_width))
+        self.setGridSize(QSize(image_width + 22, image_width + 54))
 
         invert_selection_action = self.addAction('Invert Selection')
         invert_selection_action.setShortcut('Ctrl+I')
@@ -163,6 +175,14 @@ class ImageListView(QListView):
         self.context_menu.addAction(self.open_image_action)
         self.selectionModel().selectionChanged.connect(
             self.update_context_menu_actions)
+
+    def resizeEvent(self, event: QResizeEvent):
+        super().resizeEvent(event)
+        # Keep exactly three visible thumbnail columns at any panel width.
+        cell_width = max(110, self.viewport().width() // 3)
+        icon_width = max(90, cell_width - 22)
+        self.setIconSize(QSize(icon_width, icon_width))
+        self.setGridSize(QSize(cell_width, icon_width + 48))
 
     def contextMenuEvent(self, event):
         self.context_menu.exec_(event.globalPos())
@@ -340,13 +360,13 @@ class ImageList(QDockWidget):
         self.proxy_image_list_model = proxy_image_list_model
         # Each `QDockWidget` needs a unique object name for saving its state.
         self.setObjectName('image_list')
-        self.setWindowTitle('Images')
+        self.setWindowTitle(tr('Image selection'))
         self.setAllowedAreas(Qt.DockWidgetArea.LeftDockWidgetArea
                              | Qt.DockWidgetArea.RightDockWidgetArea)
 
         self.filter_line_edit = FilterLineEdit()
         selection_mode_layout = QHBoxLayout()
-        selection_mode_label = QLabel('Selection mode')
+        selection_mode_label = QLabel(tr('Selection mode'))
         self.selection_mode_combo_box = SettingsComboBox(
             key='image_list_selection_mode')
         self.selection_mode_combo_box.addItems(list(SelectionMode))
@@ -382,9 +402,11 @@ class ImageList(QDockWidget):
         image_count = self.proxy_image_list_model.rowCount()
         unfiltered_image_count = (self.proxy_image_list_model.sourceModel()
                                   .rowCount())
-        label_text = f'Image {proxy_image_index.row() + 1} / {image_count}'
+        label_text = tr('Image {current} / {count}').format(
+            current=proxy_image_index.row() + 1, count=image_count)
         if image_count != unfiltered_image_count:
-            label_text += f' ({unfiltered_image_count} total)'
+            label_text += tr(' ({count} total)').format(
+                count=unfiltered_image_count)
         self.image_index_label.setText(label_text)
 
     @Slot()

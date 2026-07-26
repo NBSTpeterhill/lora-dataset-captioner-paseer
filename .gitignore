@@ -9,8 +9,10 @@ __pycache__/
 # Distribution / packaging
 .Python
 build/
+/build-exe/
 develop-eggs/
 dist/
+/dist-exe/
 downloads/
 eggs/
 .eggs/
@@ -161,3 +163,11 @@ cython_debug/
 
 .vscode/
 test/
+
+# Portable model downloads live beside the application and must never be
+# committed or bundled into the source repository.
+/models/
+
+# Proprietary system fonts may be used locally but are not redistributable.
+fonts/*.ttf
+fonts/*.otf

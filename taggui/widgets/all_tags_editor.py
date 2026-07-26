@@ -11,6 +11,7 @@ from models.proxy_tag_counter_model import ProxyTagCounterModel
 from models.tag_counter_model import TagCounterModel
 from utils.big_widgets import TallPushButton
 from utils.enums import AllTagsSortBy, SortOrder
+from utils.i18n import tr
 from utils.settings_widgets import SettingsComboBox
 from utils.text_edit_item_delegate import TextEditItemDelegate
 from utils.utils import get_confirmation_dialog_reply, list_with_and, pluralize
@@ -19,7 +20,7 @@ from utils.utils import get_confirmation_dialog_reply, list_with_and, pluralize
 class FilterLineEdit(QLineEdit):
     def __init__(self):
         super().__init__()
-        self.setPlaceholderText('Search Tags')
+        self.setPlaceholderText(tr('Search dataset tags'))
         self.setStyleSheet('padding: 8px;')
         self.setClearButtonEnabled(True)
 
@@ -104,7 +105,7 @@ class AllTagsEditor(QDockWidget):
 
         # Each `QDockWidget` needs a unique object name for saving its state.
         self.setObjectName('all_tags_editor')
-        self.setWindowTitle('All Tags')
+        self.setWindowTitle(tr('Dataset tags'))
         self.setAllowedAreas(Qt.DockWidgetArea.LeftDockWidgetArea
                              | Qt.DockWidgetArea.RightDockWidgetArea)
         self.proxy_tag_counter_model = ProxyTagCounterModel(
@@ -112,26 +113,31 @@ class AllTagsEditor(QDockWidget):
         self.proxy_tag_counter_model.setFilterRole(Qt.ItemDataRole.EditRole)
         self.filter_line_edit = FilterLineEdit()
         click_action_layout = QHBoxLayout()
-        click_action_label = QLabel('Tag click action')
+        click_action_label = QLabel(tr('Click tag'))
         self.click_action_combo_box = SettingsComboBox(
             key='all_tags_click_action')
+        self.click_action_combo_box.setSizeAdjustPolicy(
+            self.click_action_combo_box.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.click_action_combo_box.setMinimumContentsLength(18)
         self.click_action_combo_box.addItems(list(ClickAction))
         click_action_layout.addWidget(click_action_label)
         click_action_layout.addWidget(self.click_action_combo_box, stretch=1)
         sort_layout = QHBoxLayout()
-        sort_label = QLabel('Sort by')
+        sort_label = QLabel(tr('Sort'))
         self.sort_by_combo_box = SettingsComboBox(key='all_tags_sort_by',
                                                   default='Frequency')
+        self.sort_by_combo_box.setMinimumContentsLength(8)
         self.sort_by_combo_box.addItems(list(AllTagsSortBy))
         self.sort_by_combo_box.currentTextChanged.connect(self.sort_tags)
         self.sort_order_combo_box = SettingsComboBox(key='all_tags_sort_order',
                                                      default='Descending')
+        self.sort_order_combo_box.setMinimumContentsLength(8)
         self.sort_order_combo_box.addItems(list(SortOrder))
         self.sort_order_combo_box.currentTextChanged.connect(self.sort_tags)
         sort_layout.addWidget(sort_label)
         sort_layout.addWidget(self.sort_by_combo_box, stretch=1)
         sort_layout.addWidget(self.sort_order_combo_box, stretch=1)
-        self.clear_filter_button = TallPushButton('Clear Image List Filter')
+        self.clear_filter_button = TallPushButton(tr('Clear image filter'))
         self.clear_filter_button.setFixedHeight(
             int(self.clear_filter_button.sizeHint().height() * 1.5))
         self.all_tags_list = AllTagsList(self.proxy_tag_counter_model,
@@ -186,8 +192,9 @@ class AllTagsEditor(QDockWidget):
     def update_tag_count_label(self):
         total_tag_count = self.tag_counter_model.rowCount()
         filtered_tag_count = self.proxy_tag_counter_model.rowCount()
-        self.tag_count_label.setText(f'{filtered_tag_count} / '
-                                     f'{total_tag_count} Tags')
+        self.tag_count_label.setText(
+            tr('{filtered} / {total} tags').format(
+                filtered=filtered_tag_count, total=total_tag_count))
 
     @Slot(str)
     def set_selection_mode(self, click_action: str):

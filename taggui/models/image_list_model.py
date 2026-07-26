@@ -10,7 +10,7 @@ import exifread
 import imagesize
 from PySide6.QtCore import (QAbstractListModel, QModelIndex, QSize, Qt, Signal,
                             Slot)
-from PySide6.QtGui import QIcon, QImageReader, QPixmap
+from PySide6.QtGui import QIcon, QImageReader, QPainter, QPixmap
 from PySide6.QtWidgets import QMessageBox
 
 from utils.image import Image
@@ -59,6 +59,7 @@ class ImageListModel(QAbstractListModel):
         self.redo_stack = []
         self.proxy_image_list_model = None
         self.image_list_selection_model = None
+        self.directory_path: Path | None = None
 
     def rowCount(self, parent=None) -> int:
         return len(self.images)
@@ -68,12 +69,10 @@ class ImageListModel(QAbstractListModel):
         if role == Qt.ItemDataRole.UserRole:
             return image
         if role == Qt.ItemDataRole.DisplayRole:
-            # The text shown next to the thumbnail in the image list.
-            text = image.path.name
-            if image.tags:
-                caption = self.tag_separator.join(image.tags)
-                text += f'\n{caption}'
-            return text
+            # Keep the thumbnail list readable: tags remain available in the
+            # middle editor and global tag panel, but are not repeated under
+            # every thumbnail. The original filename is the stable identifier.
+            return image.path.name
         if role == Qt.ItemDataRole.DecorationRole:
             # The thumbnail. If the image already has a thumbnail stored, use
             # it. Otherwise, generate a thumbnail and save it to the image.
@@ -82,25 +81,28 @@ class ImageListModel(QAbstractListModel):
             image_reader = QImageReader(str(image.path))
             # Rotate the image based on the orientation tag.
             image_reader.setAutoTransform(True)
-            pixmap = QPixmap.fromImageReader(image_reader).scaledToWidth(
-                self.image_list_image_width,
+            source_pixmap = QPixmap.fromImageReader(image_reader)
+            canvas_size = QSize(self.image_list_image_width,
+                                self.image_list_image_width)
+            scaled_pixmap = source_pixmap.scaled(
+                canvas_size, Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation)
-            thumbnail = QIcon(pixmap)
+            # Use a square transparent canvas so every thumbnail occupies the
+            # same icon area while preserving the complete source image.
+            canvas = QPixmap(canvas_size)
+            canvas.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(canvas)
+            painter.drawPixmap(
+                (canvas.width() - scaled_pixmap.width()) // 2,
+                (canvas.height() - scaled_pixmap.height()) // 2,
+                scaled_pixmap)
+            painter.end()
+            thumbnail = QIcon(canvas)
             image.thumbnail = thumbnail
             return thumbnail
-        if role == Qt.ItemDataRole.SizeHintRole:
-            if image.thumbnail:
-                return image.thumbnail.availableSizes()[0]
-            dimensions = image.dimensions
-            if not dimensions:
-                return QSize(self.image_list_image_width,
-                             self.image_list_image_width)
-            width, height = dimensions
-            # Scale the dimensions to the image width.
-            return QSize(self.image_list_image_width,
-                         int(self.image_list_image_width * height / width))
 
     def load_directory(self, directory_path: Path):
+        self.directory_path = directory_path.resolve()
         self.images.clear()
         self.undo_stack.clear()
         self.redo_stack.clear()
